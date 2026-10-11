@@ -140,6 +140,43 @@ namespace ghostlock::support {
         std::size_t count_ = 0;
     };
 
+    class BulkFdArrayOwner final {
+    public:
+        constexpr BulkFdArrayOwner() noexcept = default;
+
+        BulkFdArrayOwner(int32_t *fds, std::size_t count) noexcept
+            : fds_(fds), count_(count) {
+        }
+
+        ~BulkFdArrayOwner() noexcept;
+
+        BulkFdArrayOwner(const BulkFdArrayOwner &) = delete;
+
+        BulkFdArrayOwner &operator=(const BulkFdArrayOwner &) = delete;
+
+        BulkFdArrayOwner(BulkFdArrayOwner &&other) noexcept;
+
+        BulkFdArrayOwner &operator=(BulkFdArrayOwner &&other) noexcept;
+
+        [[nodiscard]] bool valid() const noexcept { return fds_ != nullptr; }
+        [[nodiscard]] std::size_t size() const noexcept { return count_; }
+        [[nodiscard]] int32_t *get() const noexcept { return fds_; }
+        [[nodiscard]] int32_t operator[](std::size_t index) const noexcept {
+            return fds_[index];
+        }
+
+        [[nodiscard]] int32_t *release() noexcept;
+
+        [[nodiscard]] int32_t *release_to_process_lifetime(
+            std::string_view reason) noexcept;
+
+        void reset() noexcept;
+
+    private:
+        int32_t *fds_ = nullptr;
+        std::size_t count_ = 0;
+    };
+
     class MappedRegion final {
     public:
         constexpr MappedRegion() noexcept = default;

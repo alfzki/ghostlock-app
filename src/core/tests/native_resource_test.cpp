@@ -106,6 +106,101 @@ int32_t main() {
             assert(fcntl(saved_fds[i], F_GETFD) == -1 && errno == EBADF);
         }
     }
+
+    /* BulkFdArrayOwner: same semantics as BulkFdOwner but explicit name for
+     * array-backed fd batches (e.g., epoll graph). Test 24576-count (96*256),
+     * empty reset, move, release, and release_to_process_lifetime. */
+    {
+        constexpr std::size_t GRAPH_COUNT = 24576;
+        int32_t *array_fds = new int32_t[GRAPH_COUNT];
+        int32_t *saved_fds = new int32_t[GRAPH_COUNT];
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            int32_t fds[2];
+            assert(pipe(fds) == 0);
+            array_fds[i] = fds[0];
+            saved_fds[i] = fds[0];
+            close(fds[1]);
+        }
+        {
+            ghostlock::support::BulkFdArrayOwner first(array_fds, GRAPH_COUNT);
+            assert(first.valid() && first.size() == GRAPH_COUNT);
+            assert(first[0] == saved_fds[0] && first[GRAPH_COUNT - 1] == saved_fds[GRAPH_COUNT - 1]);
+            ghostlock::support::BulkFdArrayOwner second(std::move(first));
+            assert(!first.valid() && first.size() == 0);
+            assert(second.valid() && second.size() == GRAPH_COUNT);
+        }
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            assert(fcntl(saved_fds[i], F_GETFD) == -1 && errno == EBADF);
+        }
+        delete[] saved_fds;
+    }
+    {
+        constexpr std::size_t GRAPH_COUNT = 24576;
+        int32_t *array_fds = new int32_t[GRAPH_COUNT];
+        int32_t *saved_fds = new int32_t[GRAPH_COUNT];
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            int32_t fds[2];
+            assert(pipe(fds) == 0);
+            array_fds[i] = fds[0];
+            saved_fds[i] = fds[0];
+            close(fds[1]);
+        }
+        ghostlock::support::BulkFdArrayOwner owner(array_fds, GRAPH_COUNT);
+        owner.reset();
+        assert(!owner.valid() && owner.size() == 0);
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            assert(fcntl(saved_fds[i], F_GETFD) == -1 && errno == EBADF);
+        }
+        delete[] saved_fds;
+    }
+    {
+        constexpr std::size_t GRAPH_COUNT = 24576;
+        int32_t *array_fds = new int32_t[GRAPH_COUNT];
+        int32_t *saved_fds = new int32_t[GRAPH_COUNT];
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            int32_t fds[2];
+            assert(pipe(fds) == 0);
+            array_fds[i] = fds[0];
+            saved_fds[i] = fds[0];
+            close(fds[1]);
+        }
+        ghostlock::support::BulkFdArrayOwner owner(array_fds, GRAPH_COUNT);
+        int32_t *released = owner.release();
+        assert(!owner.valid() && owner.size() == 0);
+        assert(released == array_fds);
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            assert(fcntl(saved_fds[i], F_GETFD) != -1);
+        }
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            close(released[i]);
+        }
+        delete[] released;
+        delete[] saved_fds;
+    }
+    {
+        constexpr std::size_t GRAPH_COUNT = 24576;
+        int32_t *array_fds = new int32_t[GRAPH_COUNT];
+        int32_t *saved_fds = new int32_t[GRAPH_COUNT];
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            int32_t fds[2];
+            assert(pipe(fds) == 0);
+            array_fds[i] = fds[0];
+            saved_fds[i] = fds[0];
+            close(fds[1]);
+        }
+        ghostlock::support::BulkFdArrayOwner owner(array_fds, GRAPH_COUNT);
+        int32_t *released = owner.release_to_process_lifetime("test");
+        assert(!owner.valid() && owner.size() == 0);
+        assert(released == array_fds);
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            assert(fcntl(saved_fds[i], F_GETFD) != -1);
+        }
+        for (std::size_t i = 0; i < GRAPH_COUNT; i++) {
+            close(released[i]);
+        }
+        delete[] released;
+        delete[] saved_fds;
+    }
     assert(open_fd_count() == initial_fd_count);
 
     int32_t scope_calls = 0;
